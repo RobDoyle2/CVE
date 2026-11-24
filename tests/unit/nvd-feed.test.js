@@ -167,6 +167,19 @@ test('fetch script: paging, retries, API key header and output files (mocked net
   assert.ok(!JSON.stringify(index).includes('test-key'), 'API key never written to the feed');
 });
 
+test('fetch script retries any transient NVD server error, including Cloudflare 52x timeouts', async () => {
+  for (const status of [408, 500, 502, 503, 504, 520, 522, 524]) {
+    let n = 0;
+    const get = createClient({
+      fetchImpl: async () => (++n === 1 ? { ok: false, status } : { ok: true, status: 200, json: async () => ({ totalResults: 0, vulnerabilities: [] }) }),
+      sleepImpl: async () => {}, log: () => {},
+    });
+    const page = await get('https://services.nvd.nist.gov/x');
+    assert.equal(page.totalResults, 0, `retried after HTTP ${status}`);
+    assert.equal(n, 2);
+  }
+});
+
 test('fetch script gives up after repeated failures instead of publishing partial data', async () => {
   const get = createClient({ fetchImpl: async () => ({ ok: false, status: 503 }), sleepImpl: async () => {}, log: () => {}, maxAttempts: 3 });
   await assert.rejects(() => get('https://services.nvd.nist.gov/x'), /failed after 3 attempts/);

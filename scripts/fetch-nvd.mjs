@@ -58,8 +58,9 @@ export function createClient({ apiKey, fetchImpl = fetch, sleepImpl = sleep, log
         continue;
       }
       if (res.ok) return res.json();
-      // 403/429 = rate limited; 5xx = NVD service problems (common). Back off and retry.
-      if ([403, 429, 500, 502, 503, 504].includes(res.status)) {
+      // 403/429 = rate limited; 408 and any 5xx (including Cloudflare 520-524
+      // gateway timeouts, which NVD returns when busy) are transient. Back off and retry.
+      if (res.status === 403 || res.status === 408 || res.status === 429 || res.status >= 500) {
         log(`  HTTP ${res.status} (attempt ${attempt}/${maxAttempts}), backing off`);
         await sleepImpl(Math.min(60000, 5000 * 2 ** attempt));
         continue;
