@@ -180,6 +180,21 @@ test('fetch script retries any transient NVD server error, including Cloudflare 
   }
 });
 
+test('fetch script retries when the connection drops while the response body is downloading', async () => {
+  let n = 0;
+  const get = createClient({
+    fetchImpl: async () => {
+      n += 1;
+      if (n === 1) return { ok: true, status: 200, json: async () => { throw new TypeError('terminated'); } };
+      return { ok: true, status: 200, json: async () => ({ totalResults: 0, vulnerabilities: [] }) };
+    },
+    sleepImpl: async () => {}, log: () => {},
+  });
+  const page = await get('https://services.nvd.nist.gov/x');
+  assert.equal(page.totalResults, 0);
+  assert.equal(n, 2, 'retried after the body stream was terminated');
+});
+
 test('fetch script gives up after repeated failures instead of publishing partial data', async () => {
   const get = createClient({ fetchImpl: async () => ({ ok: false, status: 503 }), sleepImpl: async () => {}, log: () => {}, maxAttempts: 3 });
   await assert.rejects(() => get('https://services.nvd.nist.gov/x'), /failed after 3 attempts/);

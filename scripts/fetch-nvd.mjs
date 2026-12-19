@@ -57,7 +57,16 @@ export function createClient({ apiKey, fetchImpl = fetch, sleepImpl = sleep, log
         await sleepImpl(Math.min(60000, 2000 * 2 ** attempt));
         continue;
       }
-      if (res.ok) return res.json();
+      if (res.ok) {
+        // Large pages can be cut off mid-download ("terminated"); treat that as a network error.
+        try {
+          return await res.json();
+        } catch (err) {
+          log(`  response body failed (attempt ${attempt}/${maxAttempts}): ${err.message}`);
+          await sleepImpl(Math.min(60000, 2000 * 2 ** attempt));
+          continue;
+        }
+      }
       // 403/429 = rate limited; 408 and any 5xx (including Cloudflare 520-524
       // gateway timeouts, which NVD returns when busy) are transient. Back off and retry.
       if (res.status === 403 || res.status === 408 || res.status === 429 || res.status >= 500) {
